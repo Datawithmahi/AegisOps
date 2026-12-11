@@ -1,0 +1,235 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // Entity Validators
+    function isValidMeta(data) {
+      return data.keys().hasAll(['ownerId', 'seeded', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'seeded', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.seeded is bool
+        && isValidString(data.updatedAt, 10, 40);
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['ownerId', 'customerId', 'tier', 'kycStatus', 'disputeCount90d', 'accountAgeDays', 'region', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'customerId', 'tier', 'kycStatus', 'disputeCount90d', 'accountAgeDays', 'region', 'createdAt'])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.customerId)
+        && data.tier in ['STANDARD', 'PRIME', 'ENTERPRISE']
+        && data.kycStatus in ['VERIFIED', 'PENDING', 'RESTRICTED']
+        && data.disputeCount90d is int && data.disputeCount90d >= 0 && data.disputeCount90d <= 1000
+        && data.accountAgeDays is int && data.accountAgeDays >= 0 && data.accountAgeDays <= 36500
+        && isValidString(data.region, 2, 32)
+        && isValidString(data.createdAt, 10, 40);
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['ownerId', 'transactionId', 'customerId', 'amountUsd', 'merchantName', 'category', 'status', 'timestampIso'])
+        && data.keys().hasOnly(['ownerId', 'transactionId', 'customerId', 'amountUsd', 'merchantName', 'category', 'status', 'timestampIso'])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.transactionId)
+        && isValidId(data.customerId)
+        && (data.amountUsd is int || data.amountUsd is float) && data.amountUsd >= 0 && data.amountUsd <= 1000000
+        && isValidString(data.merchantName, 1, 120)
+        && isValidString(data.category, 1, 60)
+        && data.status in ['SETTLED', 'PENDING', 'REVERSED', 'DISPUTED']
+        && isValidString(data.timestampIso, 10, 40);
+    }
+
+    function isValidSop(data) {
+      return data.keys().hasAll(['ownerId', 'docId', 'sectionTitle', 'policyVersion', 'domain', 'isActive', 'content', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'docId', 'sectionTitle', 'policyVersion', 'domain', 'isActive', 'content', 'createdAt'])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.docId)
+        && isValidString(data.sectionTitle, 1, 200)
+        && isValidString(data.policyVersion, 1, 32)
+        && data.domain in ['PAYMENT_DISPUTES', 'FRAUD_SECURITY', 'KYC_COMPLIANCE', 'IT_OPERATIONS']
+        && data.isActive is bool
+        && isValidString(data.content, 10, 8000)
+        && isValidString(data.createdAt, 10, 40);
+    }
+
+    function isValidTicket(data) {
+      return data.keys().hasAll(['ownerId', 'ticketId', 'threadId', 'subject', 'maskedBody', 'status', 'intent', 'severity', 'requiresHitl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'ticketId', 'threadId', 'customerId', 'transactionId', 'subject', 'maskedBody',
+          'status', 'intent', 'severity', 'confidence', 'requiresHitl', 'hitlReasons',
+          'recommendedAction', 'proposedAmountUsd', 'citedSopIds', 'customerReplyDraft',
+          'internalAuditNote', 'reviewerDecision', 'reviewerId', 'reasonCode',
+          'totalTokens', 'estimatedCostUsd', 'latencyMs', 'traceJson', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ticketId)
+        && isValidString(data.threadId, 1, 128)
+        && (!('customerId' in data) || isValidString(data.customerId, 0, 64))
+        && (!('transactionId' in data) || isValidString(data.transactionId, 0, 64))
+        && isValidString(data.subject, 1, 240)
+        && isValidString(data.maskedBody, 1, 6000)
+        && data.status in ['AWAITING_APPROVAL', 'AUTO_DRAFTED', 'RESOLVED', 'REJECTED', 'QUARANTINED']
+        && isValidString(data.intent, 1, 64)
+        && data.severity in ['P0_CRITICAL', 'P1_HIGH', 'P2_MEDIUM', 'P3_LOW']
+        && (!('confidence' in data) || ((data.confidence is int || data.confidence is float) && data.confidence >= 0 && data.confidence <= 1))
+        && data.requiresHitl is bool
+        && (!('hitlReasons' in data) || isValidStringList(data.hitlReasons, 10))
+        && (!('recommendedAction' in data) || isValidString(data.recommendedAction, 0, 64))
+        && (!('proposedAmountUsd' in data) || ((data.proposedAmountUsd is int || data.proposedAmountUsd is float) && data.proposedAmountUsd >= 0 && data.proposedAmountUsd <= 1000000))
+        && (!('citedSopIds' in data) || isValidStringList(data.citedSopIds, 10))
+        && (!('customerReplyDraft' in data) || isValidString(data.customerReplyDraft, 0, 6000))
+        && (!('internalAuditNote' in data) || isValidString(data.internalAuditNote, 0, 2000))
+        && (!('reviewerDecision' in data) || isValidString(data.reviewerDecision, 0, 32))
+        && (!('reviewerId' in data) || isValidString(data.reviewerId, 0, 128))
+        && (!('reasonCode' in data) || isValidString(data.reasonCode, 0, 64))
+        && (!('totalTokens' in data) || (data.totalTokens is int && data.totalTokens >= 0))
+        && (!('estimatedCostUsd' in data) || ((data.estimatedCostUsd is int || data.estimatedCostUsd is float) && data.estimatedCostUsd >= 0))
+        && (!('latencyMs' in data) || (data.latencyMs is int && data.latencyMs >= 0))
+        && (!('traceJson' in data) || isValidString(data.traceJson, 0, 30000))
+        && isValidString(data.createdAt, 10, 40)
+        && isValidString(data.updatedAt, 10, 40);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['ownerId', 'auditId', 'ticketId', 'action', 'actor', 'summary', 'totalTokens', 'estimatedCostUsd', 'latencyMs', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'auditId', 'ticketId', 'action', 'actor', 'summary', 'totalTokens', 'estimatedCostUsd', 'latencyMs', 'createdAt'])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.auditId)
+        && isValidId(data.ticketId)
+        && isValidString(data.action, 1, 64)
+        && isValidString(data.actor, 1, 128)
+        && isValidString(data.summary, 1, 1000)
+        && data.totalTokens is int && data.totalTokens >= 0
+        && (data.estimatedCostUsd is int || data.estimatedCostUsd is float) && data.estimatedCostUsd >= 0
+        && data.latencyMs is int && data.latencyMs >= 0
+        && isValidString(data.createdAt, 10, 40);
+    }
+
+    function isValidEvalRun(data) {
+      return data.keys().hasAll(['ownerId', 'evalId', 'totalCases', 'classificationAccuracy', 'toolPrecision', 'ragRecallAt3', 'policyComplianceRate', 'p50LatencyMs', 'p95LatencyMs', 'avgCostUsd', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'evalId', 'totalCases', 'classificationAccuracy', 'toolPrecision', 'ragRecallAt3', 'policyComplianceRate', 'p50LatencyMs', 'p95LatencyMs', 'avgCostUsd', 'reportJson', 'createdAt'])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.evalId)
+        && data.totalCases is int && data.totalCases >= 1 && data.totalCases <= 500
+        && (data.classificationAccuracy is int || data.classificationAccuracy is float)
+        && (data.toolPrecision is int || data.toolPrecision is float)
+        && (data.ragRecallAt3 is int || data.ragRecallAt3 is float)
+        && (data.policyComplianceRate is int || data.policyComplianceRate is float)
+        && data.p50LatencyMs is int && data.p50LatencyMs >= 0
+        && data.p95LatencyMs is int && data.p95LatencyMs >= 0
+        && (data.avgCostUsd is int || data.avgCostUsd is float) && data.avgCostUsd >= 0
+        && (!('reportJson' in data) || isValidString(data.reportJson, 0, 40000))
+        && isValidString(data.createdAt, 10, 40);
+    }
+
+    // Tenant-Scoped Collections
+    match /users/{userId}/meta/{metaId} {
+      allow get: if isOwner(userId) && isValidId(metaId);
+      allow list: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidId(metaId) && isValidMeta(incoming());
+      allow delete: if false;
+    }
+
+    match /users/{userId}/customers/{customerId} {
+      allow get: if isOwner(userId) && isValidId(customerId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(customerId) && isValidCustomer(incoming());
+      allow update: if isOwner(userId) && isValidId(customerId) && isValidCustomer(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['tier', 'kycStatus', 'disputeCount90d']);
+      allow delete: if false;
+    }
+
+    match /users/{userId}/transactions/{transactionId} {
+      allow get: if isOwner(userId) && isValidId(transactionId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(transactionId) && isValidTransaction(incoming());
+      allow update: if isOwner(userId) && isValidId(transactionId) && isValidTransaction(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().transactionId == existing().transactionId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+
+    match /users/{userId}/sops/{sopId} {
+      allow get: if isOwner(userId) && isValidId(sopId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(sopId) && isValidSop(incoming());
+      allow update: if isOwner(userId) && isValidId(sopId) && isValidSop(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().docId == existing().docId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'content', 'policyVersion', 'sectionTitle']);
+      allow delete: if isOwner(userId) && isValidId(sopId);
+    }
+
+    match /users/{userId}/tickets/{ticketId} {
+      allow get: if isOwner(userId) && isValidId(ticketId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(ticketId) && isValidTicket(incoming());
+      allow update: if isOwner(userId) && isValidId(ticketId) && isValidTicket(incoming())
+        && existing().status in ['AWAITING_APPROVAL', 'AUTO_DRAFTED', 'QUARANTINED']
+        && incoming().ownerId == existing().ownerId
+        && incoming().ticketId == existing().ticketId
+        && incoming().threadId == existing().threadId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'customerReplyDraft', 'reviewerDecision', 'reviewerId', 'reasonCode', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /users/{userId}/auditLogs/{auditId} {
+      allow get: if isOwner(userId) && isValidId(auditId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(auditId) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /users/{userId}/evalRuns/{evalId} {
+      allow get: if isOwner(userId) && isValidId(evalId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(evalId) && isValidEvalRun(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

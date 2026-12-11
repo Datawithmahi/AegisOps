@@ -1,0 +1,166 @@
+{
+  "entities": {
+    "WorkspaceMeta": {
+      "title": "WorkspaceMeta",
+      "description": "Workspace initialization sentinel preventing duplicate demo seeding",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "seeded": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "seeded", "updatedAt"]
+    },
+    "CustomerRecord": {
+      "title": "CustomerRecord",
+      "description": "Operational customer tier and dispute velocity context",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tier": { "type": "string", "enum": ["STANDARD", "PRIME", "ENTERPRISE"] },
+        "kycStatus": { "type": "string", "enum": ["VERIFIED", "PENDING", "RESTRICTED"] },
+        "disputeCount90d": { "type": "integer" },
+        "accountAgeDays": { "type": "integer" },
+        "region": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "customerId", "tier", "kycStatus", "disputeCount90d", "accountAgeDays", "region", "createdAt"]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Payment transaction context used for parameterized DB lookup",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "transactionId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "amountUsd": { "type": "number" },
+        "merchantName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["SETTLED", "PENDING", "REVERSED", "DISPUTED"] },
+        "timestampIso": { "type": "string", "minLength": 10, "maxLength": 40 }
+      },
+      "required": ["ownerId", "transactionId", "customerId", "amountUsd", "merchantName", "category", "status", "timestampIso"]
+    },
+    "SopDocument": {
+      "title": "SopDocument",
+      "description": "Internal policy SOP chunk indexed for hybrid RAG retrieval",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "docId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sectionTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "policyVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "domain": { "type": "string", "enum": ["PAYMENT_DISPUTES", "FRAUD_SECURITY", "KYC_COMPLIANCE", "IT_OPERATIONS"] },
+        "isActive": { "type": "boolean" },
+        "content": { "type": "string", "minLength": 10, "maxLength": 8000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "docId", "sectionTitle", "policyVersion", "domain", "isActive", "content", "createdAt"]
+    },
+    "TicketRecord": {
+      "title": "TicketRecord",
+      "description": "Triaged support or payment dispute ticket with agent state and HITL status",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ticketId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "threadId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 64 },
+        "transactionId": { "type": "string", "maxLength": 64 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "maskedBody": { "type": "string", "minLength": 1, "maxLength": 6000 },
+        "status": { "type": "string", "enum": ["AWAITING_APPROVAL", "AUTO_DRAFTED", "RESOLVED", "REJECTED", "QUARANTINED"] },
+        "intent": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "severity": { "type": "string", "enum": ["P0_CRITICAL", "P1_HIGH", "P2_MEDIUM", "P3_LOW"] },
+        "confidence": { "type": "number" },
+        "requiresHitl": { "type": "boolean" },
+        "hitlReasons": { "type": "array" },
+        "recommendedAction": { "type": "string", "maxLength": 64 },
+        "proposedAmountUsd": { "type": "number" },
+        "citedSopIds": { "type": "array" },
+        "customerReplyDraft": { "type": "string", "maxLength": 6000 },
+        "internalAuditNote": { "type": "string", "maxLength": 2000 },
+        "reviewerDecision": { "type": "string", "maxLength": 32 },
+        "reviewerId": { "type": "string", "maxLength": 128 },
+        "reasonCode": { "type": "string", "maxLength": 64 },
+        "totalTokens": { "type": "integer" },
+        "estimatedCostUsd": { "type": "number" },
+        "latencyMs": { "type": "integer" },
+        "traceJson": { "type": "string", "maxLength": 30000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ticketId", "threadId", "subject", "maskedBody", "status", "intent", "severity", "requiresHitl", "createdAt", "updatedAt"]
+    },
+    "AuditLogRecord": {
+      "title": "AuditLogRecord",
+      "description": "Immutable operational audit log for triage and HITL decisions",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "auditId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "actor": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "totalTokens": { "type": "integer" },
+        "estimatedCostUsd": { "type": "number" },
+        "latencyMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "auditId", "ticketId", "action", "actor", "summary", "totalTokens", "estimatedCostUsd", "latencyMs", "createdAt"]
+    },
+    "EvalRunRecord": {
+      "title": "EvalRunRecord",
+      "description": "Automated benchmark evaluation suite summary",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "evalId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "totalCases": { "type": "integer" },
+        "classificationAccuracy": { "type": "number" },
+        "toolPrecision": { "type": "number" },
+        "ragRecallAt3": { "type": "number" },
+        "policyComplianceRate": { "type": "number" },
+        "p50LatencyMs": { "type": "integer" },
+        "p95LatencyMs": { "type": "integer" },
+        "avgCostUsd": { "type": "number" },
+        "reportJson": { "type": "string", "maxLength": 40000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "evalId", "totalCases", "classificationAccuracy", "toolPrecision", "ragRecallAt3", "policyComplianceRate", "p50LatencyMs", "p95LatencyMs", "avgCostUsd", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMeta" },
+      "description": "Workspace seed sentinel document"
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerRecord" },
+      "description": "Customer tier and dispute velocity records"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Payment transaction lookup records"
+    },
+    "/users/{userId}/sops/{sopId}": {
+      "schema": { "$ref": "#/entities/SopDocument" },
+      "description": "Internal policy SOP documents"
+    },
+    "/users/{userId}/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/TicketRecord" },
+      "description": "Triaged support tickets and HITL workflow states"
+    },
+    "/users/{userId}/auditLogs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditLogRecord" },
+      "description": "Immutable compliance and cost audit records"
+    },
+    "/users/{userId}/evalRuns/{evalId}": {
+      "schema": { "$ref": "#/entities/EvalRunRecord" },
+      "description": "Automated benchmark evaluation runs"
+    }
+  }
+}

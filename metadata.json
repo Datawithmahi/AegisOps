@@ -1,0 +1,6 @@
+{
+  "name": "AegisOps Multi-Agent Ticket Triage",
+  "description": "Enterprise multi-agent fintech dispute and IT incident triage workbench with PII redaction, prompt-injection guardrails, hybrid RAG, critic verification, and human-in-the-loop escalation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
